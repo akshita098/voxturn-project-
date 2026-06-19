@@ -1,0 +1,13 @@
+fastapi==0.115.6
+starlette<0.42.0  # pin: fastapi 0.115.6 is incompatible with starlette >=0.42
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+requests==2.32.3
+python-multipart==0.0.20
+python-dotenv==1.0.1
+faster-whisper==1.1.1
+piper-tts==1.4.2
+soundfile>=0.12.1
+
+# TTS is Piper-only (CPU, real-time): a US English voice for English
+# (models/piper/en_US-lessac-medium.onnx) and hi_IN-pratham for Hindi. No extra deps needed.

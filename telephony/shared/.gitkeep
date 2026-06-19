@@ -1,0 +1,3 @@
+# Shared exchange dir between the backend (host) and FreeSWITCH container.
+# The Lua IVR writes recorded turns here; the backend writes reply WAVs here.
+# Contents are transient and gitignored.

@@ -1,0 +1,23 @@
+<include>
+  <!--
+    Voxturn Phase 3 dialplan — replaces FreeSWITCH's vanilla default.xml.
+
+    The vanilla file defines dozens of demo extensions INLINE (5000 = demo IVR,
+    6000/60xx = valet parking, 30xx = conferences, ...). Because they are inline
+    and our file was only *included* near the end, the demos always shadowed our
+    IVR — every call hit a demo (whose sound files aren't installed) and you got
+    silence. We replace the whole "default" context with just our IVR, so there
+    are zero conflicts. Registration of users 1000-1019 is unaffected (that lives
+    in directory/, not the dialplan).
+  -->
+  <context name="default">
+    <extension name="voxturn_ivr">
+      <condition field="destination_number" expression="^6000$">
+        <action application="answer"/>
+        <action application="sleep" data="500"/>
+        <action application="lua" data="voxturn_ivr.lua"/>
+        <action application="hangup"/>
+      </condition>
+    </extension>
+  </context>
+</include>

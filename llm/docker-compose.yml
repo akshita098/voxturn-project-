@@ -1,0 +1,22 @@
+# llama.cpp OpenAI-compatible server hosting Gemma 3 1B (Q4) for the Voxturn agent.
+# No compilation needed — uses the official prebuilt image.
+#
+#   ./download_gemma.sh        # fetch the GGUF into ../models/llm first
+#   docker compose up          # serves http://localhost:8080/v1
+#
+# The backend defaults (LLAMA_BASE_URL=http://localhost:8080/v1,
+# LLAMA_MODEL=gemma-3-1b-it) line up with --alias below.
+services:
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    container_name: voxturn-llm
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../models/llm:/models:ro
+    command: >
+      -m /models/gemma-3-1b-it-Q4_K_M.gguf
+      --alias gemma-3-1b-it
+      --host 0.0.0.0 --port 8080
+      -c 4096 --jinja
+    restart: unless-stopped

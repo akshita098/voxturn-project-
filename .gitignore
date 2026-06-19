@@ -1,0 +1,20 @@
+# Large model weights & datasets (keep on disk, never commit)
+models/
+audio_samples/
+
+# Generated / runtime data
+backend/data/responses/
+backend/data/uploads/
+backend/data/voxturn.db
+logs/
+
+# Binary blobs anywhere
+*.gguf
+*.onnx
+*.wav
+
+# Python caches
+__pycache__/
+*.pyc
+.venv/
+venv/

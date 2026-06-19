@@ -1,0 +1,18 @@
+<include>
+  <!--
+    Voxturn Phase 3 IVR.
+    Dial 6000 from a softphone registered to this FreeSWITCH (e.g. ext 1000).
+    (5000 is taken by FreeSWITCH's built-in demo IVR in vars/default.xml, so we
+    use 6000 to avoid that conflict.) Answers the call and hands control to the
+    Lua turn-loop script, which records each caller utterance and POSTs it to
+    the Python backend.
+  -->
+  <extension name="voxturn_ivr">
+    <condition field="destination_number" expression="^6000$">
+      <action application="answer"/>
+      <action application="sleep" data="500"/>
+      <action application="lua" data="voxturn_ivr.lua"/>
+      <action application="hangup"/>
+    </condition>
+  </extension>
+</include>

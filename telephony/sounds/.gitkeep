@@ -1,0 +1,2 @@
+# Greeting / fallback WAVs are generated here by the backend on startup
+# (see backend/app/telephony_service.py) and mounted into the FreeSWITCH container.

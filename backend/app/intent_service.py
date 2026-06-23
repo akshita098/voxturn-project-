@@ -26,7 +26,28 @@ def detect_intent(message: str) -> IntentResult:
         intent = "complaint_registration"
     elif _contains_any(lower, ["refund", "return", "वापस", "रिफंड"]):
         intent = "refund_policy"
-    elif order_id or phone or _contains_any(lower, ["order", "status", "track", "tracking", "delivery", "कहाँ", "कहा", "ऑर्डर"]):
+    elif order_id or phone or _contains_any(
+        lower,
+        [
+            "order",
+            "status",
+            "track",
+            "tracking",
+            "delivery",
+            "delivered",
+            "transit",
+            "shipped",
+            "dispatch",
+            "address",
+            "date",
+            "when",
+            "amount",
+            "package",
+            "कहाँ",
+            "कहा",
+            "ऑर्डर",
+        ],
+    ):
         intent = "order_tracking"
     else:
         intent = "unknown"
@@ -52,54 +73,77 @@ def _extract_order_id(message: str) -> str | None:
         fuzzy = _closest_order_id(candidate, valid)
         if fuzzy:
             return fuzzy
+        # Spoken ID not in DB and no unambiguous fuzzy match — return as-is so the
+        # caller gets a deterministic "order not found" instead of a hallucination.
+        return candidate
 
     # 2. Fallback: a bare/spoken number when there is order context. Normalize to
     #    ORD<digits>, accepting an exact or near (STT-error-tolerant) match.
     if not _contains_any(message.lower(), ["order", "ऑर्डर", "track", "tracking", "status", "delivery"]):
         return None
 
+    spoken: str | None = None
     for digits in re.findall(r"(?<!\d)\d{4,7}(?!\d)", message):
         candidate = f"ORD{digits}"
+        spoken = candidate
         if candidate in valid:
             return candidate
         fuzzy = _closest_order_id(candidate, valid)
         if fuzzy:
             return fuzzy
-    return None
+    return spoken
+
+
+def resolve_order_id(order_id: str) -> str:
+    """Normalize and fuzzy-resolve an order ID against the database."""
+    candidate = order_id.strip().upper()
+    resolved = _extract_order_id(f"order {candidate}")
+    return resolved or candidate
 
 
 def _closest_order_id(candidate: str, valid: frozenset[str]) -> str | None:
-    """Snap an STT-mangled ID to the nearest valid order ID.
+    """Snap an STT-mangled ID to a valid order ID — but only when unambiguous.
 
-    Compares the numeric portion by edit distance (STT typically inserts/changes a
-    digit, e.g. "ORD500007" for "ORD50007"). Accepts the closest valid ID within 2
-    edits; ties are broken by the longest shared trailing digits (the meaningful
-    part of the ID), and only an unambiguous winner is returned — so a genuinely
-    unknown ID is never silently mapped to a wrong order.
-    """
+    Order IDs are "ORD" + 5 digits and differ in their trailing digits (the part a
+    caller stresses), while phone STT typically corrupts/inserts the leading or
+    middle zeros (e.g. "ORD5000013" or "ORD500013" for ORD50013). So we match on
+    the longest run of matching *trailing* digits: the valid ID sharing the most
+    trailing digits with the spoken number wins, provided it shares at least two
+    (enough to identify a real order) and the winner is unique. Ties are broken by
+    edit distance; anything still ambiguous returns None so the agent asks the
+    caller to confirm rather than fetching the WRONG order."""
     cand = re.sub(r"\D", "", candidate)
     if not cand:
         return None
-    dist = {vid: _levenshtein(cand, re.sub(r"\D", "", vid)) for vid in valid}
-    best_dist = min(dist.values())
-    if best_dist > 2:
-        return None
-    tied = [vid for vid, d in dist.items() if d == best_dist]
-    if len(tied) == 1:
-        return tied[0]
 
-    def shared_suffix(vid: str) -> int:
+    # Map numeric portion -> original ID.
+    by_num = {re.sub(r"\D", "", vid): vid for vid in valid}
+    if cand in by_num:
+        return by_num[cand]
+
+    def trailing_match(a: str, b: str) -> int:
         n = 0
-        for a, b in zip(reversed(cand), reversed(re.sub(r"\D", "", vid))):
-            if a != b:
+        for x, y in zip(reversed(a), reversed(b)):
+            if x != y:
                 break
             n += 1
         return n
 
-    tied.sort(key=shared_suffix, reverse=True)
-    if shared_suffix(tied[0]) > shared_suffix(tied[1]):
-        return tied[0]
-    return None  # still ambiguous — don't guess
+    scored = {num: trailing_match(cand, num) for num in by_num}
+    best = max(scored.values())
+    if best < 2:
+        return None  # too little signal — don't guess
+
+    tied = [num for num, s in scored.items() if s == best]
+    if len(tied) > 1:
+        # Same trailing run on multiple IDs — break by overall edit distance.
+        dist = {num: _levenshtein(cand, num) for num in tied}
+        nearest = min(dist.values())
+        winners = [num for num, d in dist.items() if d == nearest]
+        if len(winners) != 1:
+            return None  # still ambiguous — ask the caller to confirm
+        return by_num[winners[0]]
+    return by_num[tied[0]]
 
 
 def _levenshtein(a: str, b: str) -> int:

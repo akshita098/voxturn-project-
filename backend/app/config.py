@@ -66,9 +66,7 @@ TELEPHONY_SHARED_DIR = Path(
 TELEPHONY_GREETING_PATH = TELEPHONY_SOUNDS_DIR / "greeting_en.wav"
 TELEPHONY_GREETING_TEXT = os.getenv(
     "TELEPHONY_GREETING_TEXT",
-    "Thank you for calling Voxturn customer support. I'm your virtual assistant, "
-    "and I'm here to help you track your order. After the beep, please tell me your "
-    "order I D, or ask your question, and I'll look that up for you right away.",
+    "Thank you for calling Voxturn customer support. Let me know how I can help you today.",
 )
 
 # LLM (Gemma 3 1B Q4 served by llama.cpp's OpenAI-compatible server by default).
@@ -76,18 +74,25 @@ LLAMA_BASE_URL = os.getenv("LLAMA_BASE_URL", "http://localhost:8080/v1").rstrip(
 LLAMA_MODEL = os.getenv("LLAMA_MODEL", "gemma-3-1b-it")
 LLM_TEMPERATURE = _env_float("LLM_TEMPERATURE", 0.2)
 # Short, spoken replies — keeps CPU generation fast enough for a live phone turn.
-LLM_MAX_TOKENS = _env_int("LLM_MAX_TOKENS", 128)
-LLM_TIMEOUT = _env_int("LLM_TIMEOUT", 30)
-# Whether the agentic loop is enabled. When the LLM is unreachable the chat layer
-# automatically falls back to the rule-based pipeline regardless of this flag.
+LLM_MAX_TOKENS = _env_int("LLM_MAX_TOKENS", 64)
+# Generous: the local llama.cpp CPU server can be slow (tens of seconds) under
+# load, and a timeout here surfaces as an "agent_error" apology on a valid query.
+LLM_TIMEOUT = _env_int("LLM_TIMEOUT", 60)
+# Whether the agentic loop is enabled. Responses come ONLY from the agent — there
+# is no rule-based fallback. If the LLM is unreachable or returns unusable output
+# (or this flag is false), the chat layer speaks a short localized apology instead.
 AGENT_ENABLED = _env_bool("AGENT_ENABLED", True)
 # Cap tool-call iterations low so a small CPU model can't run away (grounded order
 # queries answer in a single pass and don't use the loop at all).
 AGENT_MAX_STEPS = _env_int("AGENT_MAX_STEPS", 2)
 
-WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "small")
+# `base` is ~2x faster than `small` on CPU — better latency for live phone turns.
+# Fuzzy order-ID matching tolerates the small accuracy drop. Override via env.
+WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "base")
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
+# 0 lets faster-whisper pick; default to all cores for fastest CPU transcription.
+WHISPER_CPU_THREADS = _env_int("WHISPER_CPU_THREADS", os.cpu_count() or 4)
 
 PIPER_BIN = os.getenv("PIPER_BIN", "piper")
 PIPER_EN_MODEL_PATH = os.getenv(
@@ -116,3 +121,24 @@ PIPER_CONFIG_PATH = os.getenv(
 )
 
 TTS_MODE = os.getenv("TTS_MODE", "auto")
+
+# ── Phase 4: real-time streaming (WebSocket voice) ────────────────────────────
+# All audio sent over the WS is mono PCM16 little-endian at this sample rate;
+# silero-vad and faster-whisper both expect 16 kHz.
+WS_SAMPLE_RATE = _env_int("WS_SAMPLE_RATE", 16000)
+# Worker threads for CPU-bound STT/VAD inference run off the event loop. One
+# worker serializes whisper across connections and bounds CPU contention.
+WS_EXECUTOR_WORKERS = _env_int("WS_EXECUTOR_WORKERS", 1)
+# Safety cap on a single utterance buffer so a stuck VAD can't grow unbounded.
+WS_MAX_UTTERANCE_SEC = _env_float("WS_MAX_UTTERANCE_SEC", 30.0)
+
+# Voice-activity detection / end-of-utterance endpointing (silero-vad).
+VAD_THRESHOLD = _env_float("VAD_THRESHOLD", 0.5)  # speech probability cutoff
+VAD_MIN_SPEECH_MS = _env_int("VAD_MIN_SPEECH_MS", 150)  # debounce blips
+VAD_SILENCE_HANGOVER_MS = _env_int("VAD_SILENCE_HANGOVER_MS", 700)  # end-of-turn
+VAD_PREROLL_MS = _env_int("VAD_PREROLL_MS", 200)  # keep audio before speech start
+
+# Stream LLM tokens (SSE) so TTS can start before the full reply is generated.
+LLM_STREAM = _env_bool("LLM_STREAM", True)
+# Flush a TTS chunk once this many chars accumulate without a sentence boundary.
+TTS_CHUNK_CHARS = _env_int("TTS_CHUNK_CHARS", 60)

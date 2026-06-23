@@ -11,9 +11,25 @@ from .config import (
 )
 from .tts_service import synthesize_response
 
-# Spoken when STT returns no usable text for a turn.
-_FALLBACK_TEXT = "Sorry, I did not catch that. Please say your order ID or question again."
+# Last-resort prompt if TTS itself fails (the normal "didn't catch that" re-prompt
+# is generated dynamically and counts toward the Order-ID attempts; see chat_service).
+_FALLBACK_TEXT = "I'm sorry, I didn't quite catch that. Could you please say that again?"
 FALLBACK_PATH = TELEPHONY_SOUNDS_DIR / "didnt_catch_en.wav"
+
+# Played by the IVR right after recording, while the backend processes the turn,
+# so the caller hears a response immediately instead of dead air. A set of short,
+# generic "please wait" phrases (the IVR picks one at random each turn) so the
+# caller doesn't hear the same line repeatedly. Generic on purpose — the IVR can't
+# know turn-type before processing, so these fit any turn.
+_FILLER_TEXTS = [
+    "One moment please.",
+    "Let me take a look.",
+    "Just a second.",
+    "Okay, let me check that.",
+]
+FILLER_PATHS = [
+    TELEPHONY_SOUNDS_DIR / f"filler_en_{i + 1}.wav" for i in range(len(_FILLER_TEXTS))
+]
 
 
 def ensure_telephony_prompts() -> None:
@@ -27,6 +43,8 @@ def ensure_telephony_prompts() -> None:
     TELEPHONY_SHARED_DIR.mkdir(parents=True, exist_ok=True)
     _generate_if_missing(TELEPHONY_GREETING_PATH, TELEPHONY_GREETING_TEXT)
     _generate_if_missing(FALLBACK_PATH, _FALLBACK_TEXT)
+    for path, text in zip(FILLER_PATHS, _FILLER_TEXTS):
+        _generate_if_missing(path, text)
 
 
 def _generate_if_missing(target: Path, text: str) -> None:

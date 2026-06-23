@@ -7,7 +7,7 @@ import uuid
 
 from fastapi import UploadFile
 
-from .chat_service import handle_chat
+from .chat_service import handle_chat, handle_no_speech
 from .config import RESPONSE_AUDIO_DIR, UPLOAD_DIR
 from .stt_service import transcribe_audio
 from .tts_service import synthesize_response
@@ -27,6 +27,13 @@ def process_voice_turn(
     transcription = transcribe_audio(saved_path)
 
     if not transcription.text:
+        # Caller was silent. Speak a gentle re-prompt (counts toward the Order-ID
+        # attempts) instead of dead air or a canned "didn't catch that".
+        chat_result = handle_no_speech(
+            session_id, caller_phone, transcription.language or "en"
+        )
+        tts_language = chat_result.get("language") or "en"
+        tts_result = synthesize_response(chat_result["response"], tts_language)
         return {
             "input_audio": str(saved_path),
             "transcription": {
@@ -34,12 +41,12 @@ def process_voice_turn(
                 "language": transcription.language,
                 "duration": transcription.duration,
             },
-            "chat": None,
-            "tts_path": None,
+            "chat": chat_result,
+            "tts_path": tts_result.audio_path,
             "tts": {
-                "available": False,
-                "provider": "unknown",
-                "error": "No speech text detected from audio.",
+                "available": tts_result.available,
+                "provider": tts_result.provider,
+                "error": tts_result.error,
             },
         }
 

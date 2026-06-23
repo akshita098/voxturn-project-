@@ -64,7 +64,7 @@ def initialize_database(db_path: Path = DB_PATH) -> None:
                 intent TEXT NOT NULL,
                 entities_json TEXT NOT NULL,
                 response TEXT NOT NULL,
-                mode TEXT DEFAULT 'rules',
+                mode TEXT DEFAULT 'agent',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
             """
@@ -73,7 +73,7 @@ def initialize_database(db_path: Path = DB_PATH) -> None:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(conversations)")}
         for column in ("mode", "session_id", "caller"):
             if column not in columns:
-                default = " DEFAULT 'rules'" if column == "mode" else ""
+                default = " DEFAULT 'agent'" if column == "mode" else ""
                 conn.execute(f"ALTER TABLE conversations ADD COLUMN {column} TEXT{default}")
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_conversations_session ON conversations(session_id)"

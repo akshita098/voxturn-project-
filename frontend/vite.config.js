@@ -13,6 +13,8 @@ export default defineConfig({
       "/orders": "http://localhost:8000",
       "/audio": "http://localhost:8000",
       "/api": "http://localhost:8000",
+      // Phase 4: real-time voice WebSocket. `ws: true` upgrades the connection.
+      "/ws": { target: "ws://localhost:8000", ws: true },
     },
   },
 });

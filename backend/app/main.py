@@ -21,11 +21,12 @@ from .order_service import get_order_by_order_id, get_orders_by_phone
 from .seeder import seed_if_empty
 from .telephony_service import FALLBACK_PATH, ensure_telephony_prompts
 from .voice_service import handle_voice_chat, process_voice_turn, response_audio_path
+from .ws_router import router as ws_router
 
 log = get_logger("backend")
 frontend_log = get_logger("frontend")
 
-app = FastAPI(title="Voxturn Voice Agent")
+app = FastAPI(title="Voxturn Customer Support")
 
 app.add_middleware(
     CORSMiddleware,
@@ -35,6 +36,9 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["X-Transcript", "X-Intent", "X-Language"],
 )
+
+# Phase 4: real-time streaming voice over WebSocket (/ws/voice).
+app.include_router(ws_router)
 
 
 class ChatRequest(BaseModel):
@@ -58,7 +62,22 @@ def startup() -> None:
     if SEED_ON_STARTUP:
         seed_if_empty()
     ensure_telephony_prompts()
+    _prewarm_models()
     log.info("Voxturn backend started.")
+
+
+def _prewarm_models() -> None:
+    """Load the STT and VAD models at startup so the first live turn (/ws/voice)
+    isn't penalized by lazy model loading. Best-effort: never block startup."""
+    try:
+        from .stt_service import warm_up as warm_stt
+        from .vad_service import warm_up as warm_vad
+
+        warm_stt()
+        warm_vad()
+        log.info("Pre-warmed STT + VAD models.")
+    except Exception as exc:  # noqa: BLE001 — startup must not fail on warmup
+        log.warning("Model pre-warm skipped: %s", exc)
 
 
 @app.get("/health")
@@ -69,7 +88,7 @@ def health() -> dict[str, str]:
 @app.get("/")
 def root() -> dict[str, Any]:
     return {
-        "message": "Voxturn Voice Agent is running",
+        "message": "Voxturn Customer Support is running",
         "endpoints": {
             "health": "GET /health",
             "chat": "POST /chat",

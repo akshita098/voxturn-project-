@@ -31,15 +31,49 @@ def generate_missing_entity_response(language: str) -> str:
     return by_lang.get(language, "Please share your order ID or registered phone number.")
 
 
-def generate_not_found_response(language: str) -> str:
-    by_lang = {
-        "hi": "Mujhe is order ya phone number se koi record nahi mila. Kripya details dobara check karke batayein.",
-        "mr": "Mala ya order kinva phone number cha record sapadla nahi. Kripaya punha tapasun sanga.",
-        "gu": "Mane aa order athva phone number no koi record na malyo. Kripya feethi tapasine janavo.",
-    }
-    return by_lang.get(
-        language,
-        "I could not find an order with those details. Please check and share the order ID or registered phone number again.",
+def generate_not_found_response(language: str, order_id: str | None = None) -> str:
+    """Deterministic reply when an order ID is not in the database.
+
+    Bypasses the LLM so a small model cannot invent a status for a bad ID."""
+    oid = (order_id or "").strip().upper()
+    if language == "hi":
+        if oid:
+            return (
+                f"Hum is order ID {oid} ke saath aage nahi badh sakte. "
+                "Kripya sahi order ID batayein."
+            )
+        return (
+            "Mujhe is order ID se koi record nahi mila. "
+            "Kripya sahi order ID dobara batayein."
+        )
+    if language == "mr":
+        if oid:
+            return (
+                f"Amhi ya order ID {oid} sobat pudhe jaau shakat nahi. "
+                "Krupaya barobar order ID sanga."
+            )
+        return (
+            "Mala ha order ID cha record sapadla nahi. "
+            "Krupaya barobar order ID punha sanga."
+        )
+    if language == "gu":
+        if oid:
+            return (
+                f"Amari paase aa order ID {oid} sathe aagal vadhvu shakay nahi. "
+                "Krupa kari sacho order ID aapo."
+            )
+        return (
+            "Mane aa order ID no record na malyo. "
+            "Krupa kari sacho order ID farithi aapo."
+        )
+    if oid:
+        return (
+            f"We could not process order ID {oid}. "
+            "Please provide the correct order ID."
+        )
+    return (
+        "We could not process this order ID. "
+        "Please provide the correct order ID."
     )
 
 
